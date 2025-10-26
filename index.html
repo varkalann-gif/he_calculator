@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Калькулятор ХЕ</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#ffffff; --muted:#6b7280; --accent:#2563eb;
+    --glass: rgba(255,255,255,0.6);
+  }
+  *{box-sizing:border-box}
+  body{font-family:Inter, system-ui, Arial, sans-serif; background:var(--bg); margin:0; padding:28px; color:#0f172a;}
+  .wrap{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 380px;gap:20px;align-items:start}
+  .card{background:var(--card);border-radius:14px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.06);}
+  h1{display:flex;align-items:center;gap:12px;font-size:20px;margin:0 0 8px}
+  .appicon{width:52px;height:52px;border-radius:12px;overflow:hidden;flex-shrink:0}
+  .lead{color:var(--muted);margin:0 0 14px;font-size:14px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  button{border:0;padding:10px 12px;border-radius:10px;background:#fff;cursor:pointer;box-shadow:0 2px 6px rgba(2,6,23,0.04)}
+  .btn-primary{background:var(--accent);color:white;font-weight:600}
+  .muted{color:var(--muted)}
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  th,td{padding:8px;text-align:left;border-bottom:1px solid #eef2f7;font-size:14px;vertical-align:middle}
+  input[type=text], input[type=number], select{padding:8px;border-radius:8px;border:1px solid #e6e9ef;width:100%}
+  .prod-icon{width:36px;height:36px;border-radius:8px;background:var(--glass);display:inline-flex;align-items:center;justify-content:center;margin-right:10px}
+  .small{font-size:13px}
+  .sidebar{position:sticky;top:28px}
+  .product-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .prod-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.4));box-shadow:0 4px 14px rgba(16,24,40,0.04)}
+  .prod-actions{margin-left:auto;display:flex;gap:8px}
+  .accent-text{color:var(--accent);font-weight:600}
+  .total{font-size:20px;font-weight:700}
+  .hint{font-size:13px;color:var(--muted);margin-top:8px}
+  /* animation */
+  .fadein{animation:fadeIn .35s ease both}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none}}
+  @media (max-width:980px){.wrap{grid-template-columns:1fr;gap:12px}.sidebar{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card fadein">
+    <h1><div class="appicon"><img src="icon.svg" width="52" height="52" alt="ХЕ"></div>Калькулятор ХЕ</h1>
+    <p class="lead">Быстрый расчёт хлебных единиц (1 ХЕ = 12 г углеводов). Добавляй продукты, указывай углеводы на 100 г и вес — либо вводи углеводы напрямую.</p>
+
+    <div>
+      <table>
+        <thead>
+          <tr><th>Продукт</th><th>угл/100г</th><th style="width:90px">вес (г)</th><th style="width:110px">угл (г)</th><th style="width:90px">ХЕ</th><th></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+
+      <div class="controls">
+        <button id="add">Добавить строку</button>
+        <button id="calc" class="btn-primary">Посчитать</button>
+        <button id="export">Экспорт CSV</button>
+        <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
+          <div class="small muted">г/ХЕ</div>
+          <input id="coeff" type="number" value="12" min="1" step="0.1" style="width:90px">
+          <div class="small">Итого ХЕ</div>
+          <div id="total" class="total">0</div>
+        </div>
+      </div>
+      <div class="hint">Нажми Enter в поле, чтобы быстро пересчитать. Список продуктов сохраняется в браузере.</div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="card fadein">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="font-weight:700">Сохранённые продукты</div>
+        <div class="muted" style="margin-left:auto;font-size:13px">Управление</div>
+      </div>
+
+      <div style="margin-top:10px;display:grid;grid-template-columns:1fr auto;gap:8px">
+        <input id="pname" placeholder="Название продукта (например: Хлеб)">
+        <input id="pC100" placeholder="Угл/100г" type="number" style="width:120px">
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="addProduct" class="btn-primary">Добавить продукт</button>
+        <button id="clearAll">Сбросить всё</button>
+      </div>
+
+      <div class="product-list" id="productList" style="margin-top:12px"></div>
+      <div class="hint">Клик по продукту — вставить в таблицу.</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+// Initial demo products
+const defaultProducts = [
+  {name:'Хлеб', c100:50, icon:'bread.svg'},
+  {name:'Яблоко', c100:12, icon:'apple.svg'},
+  {name:'Молоко', c100:5, icon:'milk.svg'},
+  {name:'Картошка', c100:17, icon:'potato.svg'},
+  {name:'Сахар', c100:100, icon:'sugar.svg'},
+  {name:'Каша', c100:20, icon:'porridge.svg'}
+];
+
+const rowsEl = document.getElementById('rows');
+const addBtn = document.getElementById('add');
+const calcBtn = document.getElementById('calc');
+const exportBtn = document.getElementById('export');
+const coeff = document.getElementById('coeff');
+const totalEl = document.getElementById('total');
+
+const pname = document.getElementById('pname');
+const pC100 = document.getElementById('pC100');
+const addProductBtn = document.getElementById('addProduct');
+const productListEl = document.getElementById('productList');
+const clearAllBtn = document.getElementById('clearAll');
+
+let nextId = 1;
+
+// Storage helpers
+function loadProducts(){ try { return JSON.parse(localStorage.getItem('he_products')||'null') || defaultProducts; } catch(e){ return defaultProducts; } }
+function saveProducts(list){ localStorage.setItem('he_products', JSON.stringify(list)); renderProducts(); }
+function loadRows(){ try { return JSON.parse(localStorage.getItem('he_rows')||'null') || []; } catch(e){ return []; } }
+function saveRows(){ const data = Array.from(rowsEl.querySelectorAll('tr')).map(tr=>{ return {name:tr.querySelector('.name').value, c100:tr.querySelector('.c100').value, wt:tr.querySelector('.wt').value, carbs:tr.querySelector('.carbs').value}; }); localStorage.setItem('he_rows', JSON.stringify(data)); }
+function clearStorage(){ localStorage.removeItem('he_products'); localStorage.removeItem('he_rows'); renderProducts(); renderRows([]); }
+
+// Render products in sidebar
+function renderProducts(){
+  const list = loadProducts();
+  productListEl.innerHTML='';
+  list.forEach((p, idx)=>{
+    const div = document.createElement('div');
+    div.className='prod-item';
+    div.innerHTML = `<img src="${p.icon||'bread.svg'}" class="prod-icon"><div><div style="font-weight:600">${p.name}</div><div class="muted small">${p.c100} г/100г</div></div><div class="prod-actions"><button data-idx="${idx}" class="use">Вставить</button><button data-idx="${idx}" class="del">Удалить</button></div>`;
+    productListEl.appendChild(div);
+    div.querySelector('.use').addEventListener('click', ()=> insertProductToTable(p));
+    div.querySelector('.del').addEventListener('click', ()=> { let arr=loadProducts(); arr.splice(idx,1); saveProducts(arr); });
+  });
+}
+
+// Insert product to table
+function insertProductToTable(p){
+  const tr = createRow(p.name, p.c100, '', '');
+  // set icon automatically via input event
+  tr.querySelector('.name').dispatchEvent(new Event('input'));
+}
+
+// Rows rendering
+function renderRows(data){
+  rowsEl.innerHTML='';
+  data.forEach(d=> createRow(d.name,d.c100,d.wt,d.carbs));
+}
+
+// Create a new row element and append
+function createRow(name='', c100='', wt='', carbs=''){
+  const tr = document.createElement('tr');
+  tr.dataset.id = nextId++;
+  tr.innerHTML = `<td><div style="display:flex;align-items:center"><img src="" class="prod-icon" style="width:36px;height:36px;margin-right:10px"><input class="name" value="${escapeHtml(name)}" placeholder="Название"></div></td>
+    <td><input class="c100" type="number" value="${escapeHtml(c100)}"></td>
+    <td><input class="wt" type="number" class="wt" value="${escapeHtml(wt)}"></td>
+    <td><input class="carbs" type="number" value="${escapeHtml(carbs)}"></td>
+    <td class="he">0</td><td><button class="del">Удалить</button></td>`;
+  rowsEl.appendChild(tr);
+  tr.querySelector('.del').addEventListener('click', ()=> { tr.remove(); saveRows(); });
+  const nameInput = tr.querySelector('.name');
+  const img = tr.querySelector('img');
+  nameInput.addEventListener('input', ()=> {
+    const v = nameInput.value.trim().toLowerCase();
+    const prod = loadProducts().find(p=> v.includes(p.name.toLowerCase()));
+    if(prod) img.src = prod.icon||'bread.svg'; else img.src='';
+  });
+  // initial trigger
+  nameInput.dispatchEvent(new Event('input'));
+  // Enter to compute
+  tr.querySelectorAll('input').forEach(inp=> inp.addEventListener('keydown', (e)=> { if(e.key==='Enter'){ e.preventDefault(); computeAll(); saveRows(); } }));
+  return tr;
+}
+
+// Compute function
+function computeAll(){
+  const rows = Array.from(rowsEl.querySelectorAll('tr'));
+  const coeffVal = parseFloat(coeff.value)||12;
+  let total=0;
+  rows.forEach(tr=>{
+    const cInput = tr.querySelector('.carbs').value.trim();
+    const c100 = parseFloat(tr.querySelector('.c100').value);
+    const wt = parseFloat(tr.querySelector('.wt').value);
+    let carbs = null;
+    if(cInput!==''){ const num = parseFloat(cInput); if(!isNaN(num)) carbs=num; }
+    if(carbs===null && !isNaN(c100) && !isNaN(wt)){ carbs = (c100*wt)/100; }
+    if(carbs===null){ tr.querySelector('.he').textContent='0'; }
+    else { const he = Math.round((carbs/coeffVal)*100)/100; tr.querySelector('.he').textContent=he; total+=he; }
+  });
+  totalEl.textContent = Math.round(total*100)/100;
+  saveRows();
+}
+
+// CSV export
+function exportCSV(){
+  const rows = Array.from(rowsEl.querySelectorAll('tr'));
+  const lines = [['Название','угл/100г','вес(г)','угл(г)','ХЕ'].join(',')];
+  rows.forEach(tr=>{
+    const name = tr.querySelector('.name').value.replace(/"/g,'""');
+    const c100 = tr.querySelector('.c100').value;
+    const wt = tr.querySelector('.wt').value;
+    const carbs = tr.querySelector('.carbs').value;
+    const he = tr.querySelector('.he').textContent;
+    lines.push(`"${name}",${c100||''},${wt||''},${carbs||''},${he||'0'}`);
+  });
+  const blob = new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='he_export.csv'; a.click(); URL.revokeObjectURL(url);
+}
+
+// Products management
+addProductBtn.addEventListener('click', ()=> {
+  const name = pname.value.trim(); const c = parseFloat(pC100.value);
+  if(!name || isNaN(c)){ alert('Введите название и углеводы на 100 г'); return; }
+  const arr = loadProducts(); arr.unshift({name:name, c100:c, icon: guessIcon(name)}); saveProducts(arr); pname.value=''; pC100.value='';
+});
+clearAllBtn.addEventListener('click', ()=> { if(confirm('Удалить все сохранённые продукты и строки?')) clearStorage(); });
+
+function guessIcon(name){
+  const n = name.toLowerCase();
+  if(n.includes('хлеб')) return 'bread.svg';
+  if(n.includes('ябл')) return 'apple.svg';
+  if(n.includes('молок')) return 'milk.svg';
+  if(n.includes('карто')) return 'potato.svg';
+  if(n.includes('сах')) return 'sugar.svg';
+  if(n.includes('каша')||n.includes('овся')) return 'porridge.svg';
+  return 'bread.svg';
+}
+
+// Init
+renderProducts();
+const savedRows = JSON.parse(localStorage.getItem('he_rows')||'null') || [];
+if(savedRows.length) renderRows(savedRows); else createRow();
+
+addBtn.addEventListener('click', ()=> createRow());
+calcBtn.addEventListener('click', computeAll);
+exportBtn.addEventListener('click', exportCSV);
+
+// Save products when changed
+window.addEventListener('beforeunload', ()=> saveRows());
+
+// Service worker registration
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+// helpers
+function escapeHtml(s){ if(!s && s!==0) return ''; return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function createRowFromData(d){ return createRow(d.name,d.c100,d.wt,d.carbs); }
+</script>
+</body>
+</html>
